@@ -80,6 +80,14 @@
     margin:6px 0 18px;outline:none
   }
   .name-input:focus{box-shadow:4px 4px 0 var(--pink)}
+  .lb{background:var(--tile);border:2.5px solid var(--ink);border-radius:12px;box-shadow:4px 4px 0 var(--ink);padding:12px 12px 10px;margin-bottom:18px}
+  .lb h3{font-family:"Rubik Mono One",sans-serif;font-weight:400;font-size:15px;margin-bottom:8px}
+  .lb-row{display:grid;grid-template-columns:30px 1fr auto 52px;gap:8px;align-items:center;padding:5px 6px;border-radius:8px;font-weight:700;font-size:14px}
+  .lb-row:nth-child(even){background:rgba(28,27,58,.05)}
+  .lb-row.me{background:var(--pink);color:#fff}
+  .lb-row .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lb-row .t{font-variant-numeric:tabular-nums;text-align:right}
+  .lb-note{font-size:13px;opacity:.8;margin-top:6px}
 
   main{position:relative;z-index:2;flex:1;display:flex;align-items:center;justify-content:center;width:100%;padding:8px 0}
   #board{display:grid;grid-template-rows:repeat(6,1fr);gap:8px;width:min(330px,82vw)}
@@ -204,7 +212,7 @@
 <div class="overlay" id="nameModal">
   <div class="modal">
     <h2>Wer spielt?</h2>
-    <p>Wie heißt du? Dein Name erscheint in deiner Statistik und beim Teilen. Er bleibt nur auf deinem Gerät.</p>
+    <p>Wie heißt du? Dein Name erscheint in deiner Statistik, beim Teilen und in der <b>öffentlichen Tages-Bestenliste</b> – ein Spitzname reicht völlig.</p>
     <input class="name-input" id="nameInput" maxlength="20" placeholder="Dein Name" autocomplete="off">
     <div class="btnrow"><button class="btn primary" id="nameSave">Speichern</button></div>
   </div>
@@ -215,6 +223,7 @@
   <div class="modal">
     <button class="icon-btn close" data-close>✕</button>
     <div id="resultBox"></div>
+    <div id="leaderboard"></div>
     <h2>Statistik</h2>
     <div class="stats" id="statsGrid"></div>
     <div class="dist" id="dist"></div>
@@ -399,6 +408,51 @@ function finish(won){
   setTimeout(()=>openStats(true),1500);
 }
 
+/* ===================== BESTENLISTE (Supabase) ===================== */
+const SB_URL='https://gvjaajbrvrhuxjlsrwxw.supabase.co';
+const SB_KEY='sb_publishable_f7ncWDADyVYjDzFijTEYvg_fXOPQunu'; // öffentlicher Schlüssel – darf in den Code
+function sb(path,opts){ opts=opts||{}; opts.headers=Object.assign({apikey:SB_KEY,'Content-Type':'application/json'},opts.headers||{}); return fetch(SB_URL+'/rest/v1/'+path,opts); }
+async function submitScore(){
+  const day=dayNumber();
+  if(store.get('sent_'+day,null)) return;
+  const t=Math.min(7200000,Math.max(1000,Math.round(timeNow())));
+  try{
+    const r=await sb('wortwerk_scores',{method:'POST',headers:{Prefer:'return=representation'},
+      body:JSON.stringify({day:day,name:(playerName||'Anonym').slice(0,20),tries:guesses.length,time_ms:t})});
+    if(r.ok){ const d=await r.json(); store.set('sent_'+day,{id:d[0].id,tries:d[0].tries,time_ms:d[0].time_ms}); }
+  }catch(e){}
+}
+async function loadLeaderboard(){
+  const box=document.getElementById('leaderboard');
+  if(mode!=='daily'){ box.innerHTML=''; return; }
+  const head='<div class="lb"><h3>🏆 Bestenliste heute</h3>';
+  box.innerHTML=head+'<div class="lb-note">Lädt …</div></div>';
+  const day=dayNumber();
+  try{
+    if(over && guesses[guesses.length-1]===solution) await submitScore();
+    const mine=store.get('sent_'+day,null);
+    const r=await sb('wortwerk_scores?select=id,name,tries,time_ms&day=eq.'+day+'&order=tries.asc,time_ms.asc,created_at.asc&limit=10');
+    if(!r.ok) throw new Error('lb');
+    const rows=await r.json();
+    const medals=['🥇','🥈','🥉'];
+    let html='';
+    if(!rows.length) html='<div class="lb-note">Noch niemand hat das heutige Wort gelöst. Sei die oder der Erste! 🚀</div>';
+    rows.forEach(function(x,i){
+      html+='<div class="lb-row'+(mine&&mine.id===x.id?' me':'')+'"><span>'+(medals[i]||(i+1)+'.')+'</span><span class="n">'+esc(x.name)+'</span><span>'+x.tries+'/6</span><span class="t">'+fmt(x.time_ms)+'</span></div>';
+    });
+    if(mine && !rows.some(function(x){ return x.id===mine.id; })){
+      const q='wortwerk_scores?select=id&day=eq.'+day+'&or=(tries.lt.'+mine.tries+',and(tries.eq.'+mine.tries+',time_ms.lt.'+mine.time_ms+'))';
+      const c=await sb(q,{method:'HEAD',headers:{Prefer:'count=exact'}});
+      const range=c.headers.get('content-range');
+      if(range){ html+='<div class="lb-note">Du bist heute auf Platz <b>'+(parseInt(range.split('/')[1],10)+1)+'</b>.</div>'; }
+    }
+    if(!over) html+='<div class="lb-note">Löse das Wort des Tages, um hier aufzutauchen!</div>';
+    box.innerHTML=head+html+'</div>';
+  }catch(e){
+    box.innerHTML=head+'<div class="lb-note">Die Bestenliste ist gerade nicht erreichbar.</div></div>';
+  }
+}
+
 /* ===================== UI-HELFER ===================== */
 function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function openName(){ const i=document.getElementById('nameInput'); i.value=playerName; document.getElementById('nameModal').classList.add('open'); setTimeout(()=>i.focus(),50); }
@@ -436,6 +490,7 @@ function openStats(afterGame){
   again.onclick=()=>{ closeAll(); startGame('endless'); }; actions.appendChild(again);
   document.getElementById('statsModal').classList.add('open');
   tick();
+  loadLeaderboard();
 }
 
 const SHARE_LINES={
