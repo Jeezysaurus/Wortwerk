@@ -88,6 +88,10 @@
   .lb-row .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .lb-row .t{font-variant-numeric:tabular-nums;text-align:right}
   .lb-note{font-size:13px;opacity:.8;margin-top:6px}
+  .statusrow{position:relative;z-index:2;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+  .namechip{margin-top:4px;font:700 14px "Space Grotesk",sans-serif;color:var(--ink);background:var(--tile);border:2px dashed var(--ink);border-radius:999px;padding:6px 14px;cursor:pointer;transform:rotate(-1.5deg)}
+  .namechip.empty{background:var(--pink);color:#fff;border-style:solid;box-shadow:3px 3px 0 var(--ink)}
+  #nameModal{z-index:95}
 
   main{position:relative;z-index:2;flex:1;display:flex;align-items:center;justify-content:center;width:100%;padding:8px 0}
   #board{display:grid;grid-template-rows:repeat(6,1fr);gap:8px;width:min(330px,82vw)}
@@ -185,7 +189,7 @@
   <button id="modeEndless">Endlos üben</button>
 </div>
 <div class="subline" id="subline"></div>
-<div class="timer" id="timer">⏱ 00:00</div>
+<div class="statusrow"><button class="namechip" id="nameChip">👤 Name eingeben</button><div class="timer" id="timer">⏱ 00:00</div></div>
 
 <main><div id="board"></div></main>
 <div id="keyboard"></div>
@@ -214,7 +218,7 @@
     <h2>Wer spielt?</h2>
     <p>Wie heißt du? Dein Name erscheint in deiner Statistik, beim Teilen und in der <b>öffentlichen Tages-Bestenliste</b> – ein Spitzname reicht völlig.</p>
     <input class="name-input" id="nameInput" maxlength="20" placeholder="Dein Name" autocomplete="off">
-    <div class="btnrow"><button class="btn primary" id="nameSave">Speichern</button></div>
+    <div class="btnrow"><button class="btn primary" id="nameSave">Speichern</button><button class="btn" id="nameSkip">Lieber anonym</button></div>
   </div>
 </div>
 
@@ -429,6 +433,11 @@ async function loadLeaderboard(){
   box.innerHTML=head+'<div class="lb-note">Lädt …</div></div>';
   const day=dayNumber();
   try{
+    if(over && guesses[guesses.length-1]===solution && !store.get('sent_'+day,null) && !playerName && !store.get('lbAsked_'+day,false)){
+      store.set('lbAsked_'+day,true); afterName=loadLeaderboard; openName();
+      box.innerHTML=head+'<div class="lb-note">Wie sollst du in der Bestenliste heißen? ✍️</div></div>';
+      return;
+    }
     if(over && guesses[guesses.length-1]===solution) await submitScore();
     const mine=store.get('sent_'+day,null);
     const r=await sb('wortwerk_scores?select=id,name,tries,time_ms&day=eq.'+day+'&order=tries.asc,time_ms.asc,created_at.asc&limit=10');
@@ -462,7 +471,11 @@ function saveName(){
   const sl=document.getElementById('subline'); sl.textContent=sl.textContent.replace(/^Hallo .*?! · /,'');
   if(playerName) sl.textContent=`Hallo ${playerName}! · `+sl.textContent;
   if(playerName) toast(`Schön, dass du da bist, ${playerName}!`);
+  updateNameChip();
+  if(afterName){ const f=afterName; afterName=null; f(); }
 }
+let afterName=null;
+function updateNameChip(){ const c=document.getElementById('nameChip'); c.textContent=playerName?'👤 '+playerName+' ✎':'👤 Name eingeben'; c.classList.toggle('empty',!playerName); }
 function shake(row){ row.classList.remove('shake'); void row.offsetWidth; row.classList.add('shake'); }
 function toast(msg){ const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.getElementById('toasts').appendChild(t); setTimeout(()=>t.remove(),2200); }
 
@@ -543,6 +556,8 @@ document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',
 }));
 document.getElementById('nameBtn').onclick=openName;
 document.getElementById('nameSave').onclick=saveName;
+document.getElementById('nameSkip').onclick=()=>{ document.getElementById('nameInput').value=''; saveName(); };
+document.getElementById('nameChip').onclick=openName;
 document.getElementById('nameInput').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); saveName(); } e.stopPropagation(); });
 document.querySelectorAll('.overlay').forEach(o=>o.addEventListener('click',e=>{ if(e.target===o) closeAll(); }));
 document.getElementById('helpBtn').onclick=()=>document.getElementById('helpModal').classList.add('open');
@@ -559,6 +574,8 @@ document.addEventListener('keydown',e=>{
 
 startGame('daily');
 if(!store.get('seenHelp',false)){ document.getElementById('helpModal').classList.add('open'); store.set('seenHelp',true); }
+updateNameChip();
+if(!playerName && !store.get('askedName',false) && !document.getElementById('helpModal').classList.contains('open')){ store.set('askedName',true); openName(); }
 </script>
 </body>
 </html>
