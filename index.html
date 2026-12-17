@@ -438,16 +438,34 @@ function openStats(afterGame){
   tick();
 }
 
+const SHARE_LINES={
+  1:['Beim ERSTEN Versuch?! Das ist kein Talent mehr, das ist Hellsehen. 🔮','Ein Versuch. Ich hab nicht geraten, ich hab gewusst. 😎','Erster Versuch. Bitte keine Autogramme. ✍️'],
+  2:['Zwei Versuche. Mein Hirn läuft heute auf 5G. 🧠⚡','Zwei Versuche und fertig – ich bin quasi ein Wörterbuch. 📖','Zwei Versuche. Kaffee wirkt. ☕'],
+  3:['Drei Versuche – souverän wie die Tagesschau-Sprecherin. 🎙️','Drei Versuche. Solide, stylisch, stark. 💅','Drei Versuche, null Panik. 😌'],
+  4:['Vier Versuche. Kurz geschwitzt, trotzdem geliefert. 💪','Vier Versuche – ein ehrliches Stück Handarbeit. 🛠️','Vier Versuche. Kein Drama, nur Ergebnis. ✅'],
+  5:['Fünf Versuche. Es war knapp, aber Knapp ist auch ein Sieg. 😅','Fünf Versuche. Mein Gehirn hat Überstunden gemacht. 🫠','Fünf Versuche – Spannung bis zur letzten Reihe! 🎢'],
+  6:['SECHS. Letzter Versuch. Puls auf 180. Aber GESCHAFFT! 🚑','Im allerletzten Moment gerettet. Hollywood würde das verfilmen. 🎬','Sechs Versuche. Ich nenne das: maximale Spannung. 😮‍💨'],
+  X:['Heute hat das Wort gewonnen. Morgen räche ich mich. 😤','Ich und das Wort: kompliziert. 💔','Verloren. Aber mit Stil. 🫡']
+};
 function shareResult(){
+  const NL=String.fromCharCode(10);
   const emoji={correct:'🟩',present:'🟨',absent:'⬜'};
   const won=guesses[guesses.length-1]===solution;
-  const head=(mode==='daily'?`WORTWERK #${dayNumber()} ${won?guesses.length:'X'}/6`:`WORTWERK Übung ${won?guesses.length:'X'}/6`)
-    + ` · ⏱ ${fmt(timeNow())}` + (playerName?`\nGespielt von ${playerName}`:'');
-  const text=head+'\n\n'+results.map(r=>r.map(s=>emoji[s]).join('')).join('\n');
+  const key=won?guesses.length:'X';
+  const pool=SHARE_LINES[key];
+  const line=pool[Math.floor(Math.random()*pool.length)];
+  const who=playerName?'*'+playerName+'*':'Ich';
+  const title=mode==='daily'?'WORTWERK #'+dayNumber():'WORTWERK (Übung)';
+  const headline=won?'🎉 '+who+(playerName?' hat ':' hab ')+title+' geknackt!':'😵 '+who+(playerName?' ist an ':' bin an ')+title+' gescheitert…';
+  const info='🧩 '+(won?guesses.length:'X')+'/6   ⏱ '+fmt(timeNow())+(mode==='daily'&&stats.streak>1?'   🔥 '+stats.streak+' Tage Serie':'');
+  const grid=results.map(r=>r.map(s=>emoji[s]).join('')).join(NL);
+  const url=location.origin+location.pathname;
+  const cta=won?'Schaffst du’s schneller? 👀':'Rette meine Ehre! 🙏';
+  const text=headline+NL+info+NL+NL+grid+NL+NL+'_'+line+'_'+NL+NL+cta+NL+'👉 '+url;
   const done=()=>{ toast('Ergebnis kopiert – jetzt einfach einfügen!'); const b=document.querySelector('#actionRow .btn.primary'); if(b){ b.textContent='Kopiert ✓'; setTimeout(()=>b.textContent='Ergebnis teilen',2000); } };
   const copy=()=>{ if(navigator.clipboard&&window.isSecureContext){ navigator.clipboard.writeText(text).then(done).catch(()=>fallbackCopy(text,done)); } else fallbackCopy(text,done); };
   const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
-  if(mobile&&navigator.share){ navigator.share({text:text+'\n'+location.href}).catch(e=>{ if(e&&e.name!=='AbortError') copy(); }); }
+  if(mobile&&navigator.share){ navigator.share({text:text}).catch(e=>{ if(e&&e.name!=='AbortError') copy(); }); }
   else copy();
 }
 function fallbackCopy(text,done){ const ta=document.createElement('textarea'); ta.value=text; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.top='0'; ta.style.opacity='0'; document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0,text.length); let ok=false; try{ ok=document.execCommand('copy'); }catch(e){} ta.remove(); if(ok) done(); else toast('Kopieren hat nicht geklappt'); }
