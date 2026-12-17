@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>WORTWERK – das tägliche Worträtsel</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/space-grotesk@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/space-grotesk@5/700.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/rubik-mono-one@5/400.css">
+<style>
+  :root{
+    --paper:#F2EBDD;
+    --ink:#1C1B3A;
+    --pink:#FF48B0;
+    --blue:#3255A4;
+    --correct:#00A95C;
+    --present:#FFB800;
+    --absent:#B9B1A3;
+    --tile:#FFFDF7;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:"Space Grotesk",system-ui,sans-serif;
+    display:flex;flex-direction:column;align-items:center;
+    overflow-x:hidden;
+    -webkit-tap-highlight-color:transparent;
+  }
+  /* Papierkorn */
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:50;opacity:.35;mix-blend-mode:multiply;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .2 0 0 0 .35 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  /* Deko-Kreise im Hintergrund */
+  .blob{position:fixed;border-radius:50%;mix-blend-mode:multiply;opacity:.18;z-index:0;pointer-events:none}
+  .b1{width:420px;height:420px;background:var(--pink);top:-140px;left:-160px}
+  .b2{width:360px;height:360px;background:var(--blue);bottom:-140px;right:-120px}
+  .b3{width:180px;height:180px;background:var(--present);top:40%;right:6%}
+
+  header{
+    position:relative;z-index:2;width:100%;max-width:520px;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:18px 16px 6px;
+  }
+  h1{
+    font-family:"Rubik Mono One",sans-serif;font-weight:400;
+    font-size:clamp(26px,7vw,38px);letter-spacing:.02em;
+    text-shadow:3px 2px 0 var(--pink),-2px -1px 0 rgba(50,85,164,.85);
+    transform:rotate(-2deg);
+    user-select:none;
+  }
+  .icons{display:flex;gap:8px}
+  .icon-btn{
+    width:40px;height:40px;border:2px solid var(--ink);background:var(--tile);
+    border-radius:10px;font:700 18px "Space Grotesk",sans-serif;color:var(--ink);
+    box-shadow:3px 3px 0 var(--ink);cursor:pointer;transition:transform .08s, box-shadow .08s;
+  }
+  .icon-btn:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--ink)}
+
+  .modebar{position:relative;z-index:2;display:flex;gap:0;margin:6px 0 4px;border:2px solid var(--ink);border-radius:999px;overflow:hidden;box-shadow:3px 3px 0 var(--ink);background:var(--tile)}
+  .modebar button{
+    border:0;background:transparent;padding:7px 16px;font:700 13px "Space Grotesk",sans-serif;
+    letter-spacing:.06em;text-transform:uppercase;color:var(--ink);cursor:pointer
+  }
+  .modebar button.active{background:var(--ink);color:var(--paper)}
+  .subline{position:relative;z-index:2;font-size:13px;font-weight:500;opacity:.7;margin:6px 0 2px;min-height:18px}
+
+  main{position:relative;z-index:2;flex:1;display:flex;align-items:center;justify-content:center;width:100%;padding:8px 0}
+  #board{display:grid;grid-template-rows:repeat(6,1fr);gap:8px;width:min(330px,82vw)}
+  .row{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+  .row:nth-child(odd){transform:rotate(-.4deg)}
+  .row:nth-child(even){transform:rotate(.5deg)}
+  .tile{
+    aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+    font:700 clamp(24px,7vw,32px) "Space Grotesk",sans-serif;text-transform:uppercase;
+    background:var(--tile);border:2.5px solid rgba(28,27,58,.25);border-radius:8px;
+    user-select:none;position:relative;
+  }
+  .tile.filled{border-color:var(--ink);box-shadow:3px 3px 0 var(--ink);animation:pop .12s ease-out}
+  .tile.correct,.tile.present,.tile.absent{border-color:var(--ink);box-shadow:4px 4px 0 var(--ink);color:var(--ink)}
+  .tile.correct{background:var(--correct);color:#fff;text-shadow:2px 2px 0 var(--ink)}
+  .tile.present{background:var(--present)}
+  .tile.absent{background:var(--absent);color:rgba(28,27,58,.75)}
+  .tile.flip{animation:flip .5s ease-in-out}
+  .tile.win{animation:hop .6s cubic-bezier(.3,1.6,.5,1)}
+  .row.shake{animation:shake .45s}
+  @keyframes pop{0%{transform:scale(.88)}100%{transform:scale(1)}}
+  @keyframes flip{0%{transform:rotateX(0)}50%{transform:rotateX(90deg)}100%{transform:rotateX(0)}}
+  @keyframes hop{0%,100%{transform:translateY(0) rotate(0)}40%{transform:translateY(-22px) rotate(-6deg)}70%{transform:translateY(4px) rotate(3deg)}}
+  @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-9px)}40%{transform:translateX(8px)}60%{transform:translateX(-6px)}80%{transform:translateX(4px)}}
+
+  #keyboard{position:relative;z-index:2;width:100%;max-width:520px;padding:6px 6px 18px;display:flex;flex-direction:column;gap:7px}
+  .krow{display:flex;gap:5px;justify-content:center}
+  .key{
+    flex:1;max-width:44px;height:54px;border:2px solid var(--ink);border-radius:8px;background:var(--tile);
+    font:700 15px "Space Grotesk",sans-serif;color:var(--ink);cursor:pointer;text-transform:uppercase;
+    box-shadow:2px 3px 0 var(--ink);transition:transform .06s, box-shadow .06s, background .3s;
+    display:flex;align-items:center;justify-content:center;user-select:none;padding:0
+  }
+  .key:active{transform:translate(2px,3px);box-shadow:0 0 0 var(--ink)}
+  .key.wide{max-width:72px;flex:1.6;font-size:12px;letter-spacing:.04em}
+  .key.enter{background:var(--pink);color:#fff}
+  .key.correct{background:var(--correct);color:#fff}
+  .key.present{background:var(--present)}
+  .key.absent{background:var(--absent);color:rgba(28,27,58,.55)}
+
+  /* Toast */
+  #toasts{position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+  .toast{background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:10px;font-weight:700;font-size:14px;
+    box-shadow:4px 4px 0 var(--pink);animation:tin .2s ease-out;text-align:center;max-width:86vw}
+  @keyframes tin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+
+  /* Modal */
+  .overlay{position:fixed;inset:0;background:rgba(28,27,58,.45);z-index:90;display:none;align-items:center;justify-content:center;padding:18px}
+  .overlay.open{display:flex}
+  .modal{
+    background:var(--paper);border:3px solid var(--ink);border-radius:16px;box-shadow:8px 8px 0 var(--ink);
+    width:100%;max-width:400px;max-height:90vh;overflow:auto;padding:22px 22px 24px;position:relative;
+    animation:min .25s cubic-bezier(.3,1.4,.5,1)
+  }
+  @keyframes min{from{transform:scale(.9) rotate(-2deg);opacity:0}to{transform:none;opacity:1}}
+  .modal h2{font-family:"Rubik Mono One",sans-serif;font-weight:400;font-size:20px;margin-bottom:12px;text-shadow:2px 2px 0 var(--pink)}
+  .modal p{font-size:15px;line-height:1.5;margin-bottom:10px}
+  .close{position:absolute;top:12px;right:12px;width:34px;height:34px;font-size:16px}
+  .example{display:flex;gap:6px;margin:8px 0 4px}
+  .example .tile{width:40px;font-size:20px;border-color:var(--ink);box-shadow:2px 2px 0 var(--ink)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 16px;text-align:center}
+  .stat b{display:block;font-size:30px;line-height:1.1}
+  .stat span{font-size:11px;text-transform:uppercase;letter-spacing:.05em;opacity:.75}
+  .dist{display:flex;flex-direction:column;gap:5px;margin-bottom:16px}
+  .bar{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}
+  .bar i{font-style:normal;display:block;background:var(--absent);border:2px solid var(--ink);border-radius:6px;padding:1px 8px;text-align:right;min-width:26px;color:var(--ink)}
+  .bar i.hl{background:var(--pink);color:#fff}
+  .reveal{background:var(--tile);border:2px dashed var(--ink);border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:15px}
+  .reveal strong{font-size:20px;letter-spacing:.12em}
+  .btnrow{display:flex;gap:10px;flex-wrap:wrap}
+  .btn{
+    flex:1;min-width:130px;border:2.5px solid var(--ink);border-radius:10px;padding:12px 10px;
+    font:700 15px "Space Grotesk",sans-serif;cursor:pointer;box-shadow:4px 4px 0 var(--ink);background:var(--tile);color:var(--ink)
+  }
+  .btn.primary{background:var(--correct);color:#fff}
+  .btn:active{transform:translate(4px,4px);box-shadow:none}
+  .countdown{font-size:13px;opacity:.75;margin-top:12px;text-align:center}
+  @media (max-height:700px){ .key{height:46px} #board{width:min(280px,74vw);gap:6px} .row{gap:6px} }
+</style>
+</head>
+<body>
+<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+
+<header>
+  <button class="icon-btn" id="helpBtn" aria-label="Anleitung">?</button>
+  <h1>WORTWERK</h1>
+  <div class="icons">
+    <button class="icon-btn" id="statsBtn" aria-label="Statistik">▤</button>
+  </div>
+</header>
+
+<div class="modebar">
+  <button id="modeDaily" class="active">Wort des Tages</button>
+  <button id="modeEndless">Endlos üben</button>
+</div>
+<div class="subline" id="subline"></div>
+
+<main><div id="board"></div></main>
+<div id="keyboard"></div>
+<div id="toasts"></div>
+
+<!-- Anleitung -->
+<div class="overlay" id="helpModal">
+  <div class="modal">
+    <button class="icon-btn close" data-close>✕</button>
+    <h2>So geht's</h2>
+    <p>Finde das gesuchte Wort mit <b>5 Buchstaben</b> in <b>6 Versuchen</b>. Nach jedem Tipp färben sich die Felder:</p>
+    <div class="example"><div class="tile correct">S</div><div class="tile">O</div><div class="tile">N</div><div class="tile">N</div><div class="tile">E</div></div>
+    <p><b>Grün:</b> Buchstabe stimmt und steht an der richtigen Stelle.</p>
+    <div class="example"><div class="tile">K</div><div class="tile present">A</div><div class="tile">T</div><div class="tile">Z</div><div class="tile">E</div></div>
+    <p><b>Gelb:</b> Buchstabe kommt vor, aber an einer anderen Stelle.</p>
+    <div class="example"><div class="tile">B</div><div class="tile">L</div><div class="tile absent">U</div><div class="tile">M</div><div class="tile">E</div></div>
+    <p><b>Grau:</b> Buchstabe kommt im Wort nicht vor.</p>
+    <p>Umlaute (Ä, Ö, Ü) zählen als eigene Buchstaben. Jeden Tag gibt es ein neues Wort, im Modus <b>Endlos üben</b> so viele du willst.</p>
+    <div class="btnrow"><button class="btn primary" data-close>Los geht's!</button></div>
+  </div>
+</div>
+
+<!-- Statistik / Ergebnis -->
+<div class="overlay" id="statsModal">
+  <div class="modal">
+    <button class="icon-btn close" data-close>✕</button>
+    <div id="resultBox"></div>
+    <h2>Statistik</h2>
+    <div class="stats" id="statsGrid"></div>
+    <div class="dist" id="dist"></div>
+    <div class="btnrow" id="actionRow"></div>
+    <div class="countdown" id="countdown"></div>
+  </div>
+</div>
+
+<script>
+/* ===================== WORTLISTE ===================== */
+const RAW = `
+ABEND ACKER ADLER AFFEN AHORN AKTIE ALARM ALBUM ALTAR AMPEL ANGEL ANGST APFEL ARENA ARMEE ATLAS AUGEN BACKE BAGEL BANDE
+BARON BASIS BAUCH BAUEN BAUER BEERE BEIGE BESEN BETON BIBEL BIENE BIRNE BITTE BLATT BLECH BLICK BLITZ BLOCK BLUME BLUSE
+BODEN BOGEN BOHNE BOMBE BONUS BOOTE BRAUT BREIT BRETT BRIEF BRISE BRUCH BRUST BUCHE BUSCH CHAOS CHIPS CHLOR CHROM CLOWN
+CREME DACHS DAMPF DANKE DATEN DAUER DECKE DEICH DELLE DICHT DIELE DOGGE DOLCH DRAHT DUELL DURST EBENE ECKEN EICHE EIGEN
+EIMER EISEN ENGEL ENKEL ERBSE ERNTE ESSEN ESSIG ETAGE EULEN FABEL FADEN FAHNE FAHRT FALKE FALTE FARBE FASER FEDER FEIER
+FELGE FERNE FEUER FIBEL FIRMA FISCH FLOSS FLUCH FLUSS FOLIE FORUM FOTOS FRAGE FRECH FRIST FROST FUCHS FUNKE GABEL GARBE
+GASSE GEHEN GEIGE GEIST GENIE GERTE GLANZ GLATT GLIED GLÜCK GNADE GRAUS GREIS GRIFF GRILL GRIPS GROLL GROSS GRUBE GRUFT
+GRUND GRUSS GUNST GURKE HAFEN HAGEL HAKEN HALLE HANDY HARFE HASEN HAUBE HECHT HECKE HEIDE HEISS HENNE HERDE HITZE HOBEL
+HONIG HOSEN HOTEL HUMOR HUNDE HÜGEL HÜTTE IDEAL IDEEN INSEL JACKE JAGEN JODEL JUBEL KABEL KAKAO KAMEL KAMIN KANAL KANNE
+KANTE KARTE KASSE KATZE KEGEL KEHLE KEKSE KELCH KELLE KERZE KETTE KEULE KIOSK KISTE KLAGE KLANG KLEID KLEIN KLIMA KLUFT
+KNALL KNIFF KNOPF KOBRA KOHLE KOMMA KRAFT KRANZ KRAUT KREBS KREIS KREUZ KRIMI KRONE KRUME KUGEL KUNST KURVE KÄLTE KÖNIG
+KÜCHE KÜSTE LACHS LAGER LAMPE LANZE LASER LATTE LAUBE LAUNE LEBEN LEDER LEHRE LEINE LEISE LESEN LESER LICHT LIEBE LILIE
+LINDE LINIE LINSE LISTE LOBBY LOTSE LÖWEN LUCHS LUNGE LÜGEN MACHT MAGEN MAGIE MAKEL MALEN MANGO MARKT MASKE MAUER MEISE
+MENGE MESSE METER MIETE MILCH MINZE MITTE MODUS MONAT MOTOR MOTTE MÖWEN MULDE MUMIE MUSIK MUTIG NACHT NADEL NAGEL NARBE
+NEBEL NELKE NETZE NICHT NOTIZ NUDEL OBHUT OHREN OLIVE ONKEL OPFER ORGEL PAKET PALME PANDA PANIK PAPST PARTY PASTA PAUSE
+PEDAL PERLE PFAHL PFEIL PFERD PFLUG PFOTE PFUND PILOT PINIE PIRAT PISTE PIZZA PLANE PLATZ POKAL PREIS PRINZ PROBE PUDEL
+PULLI PUNKT PUPPE QUARK QUOTE RABEN RADAR RADIO RAMPE RANKE RASEN RATTE RAUCH RAUPE REGAL REGEL REGEN REIHE REISE RINDE
+RINGE ROBBE ROBOT RODEL ROLLE ROSEN RUDER RUHIG RUINE RUNDE SAGEN SAITE SALAT SALBE SALSA SAMEN SAUER SAUNA SCHAF SCHAL
+SCHUH SCHÖN SEELE SEGEL SEIDE SEIFE SEITE SENSE SERIE SINNE SKALA SOCKE SONNE SORGE SOSSE SPALT SPATZ SPECK SPIEL SPION
+SPORT SPRAY SPREU STAAT STADT STAHL STALL STAMM STAND STARK STAUB STEIN STERN STIEL STIER STIFT STILL STIRN STOCK STOFF
+STROH STROM STUBE STUHL STURM STÜCK SUCHE SUMPF SUPPE TABAK TAFEL TANNE TANTE TARIF TASSE TASTE TATZE TAUBE TEICH THEMA
+TIGER TINTE TITEL TOAST TORTE TRAUM TREUE TRICK TRITT TROST TRUHE TULPE UMWEG UNFUG VASEN VATER VERSE VILLA VIRUS VOGEL
+WAAGE WACHS WAFFE WAGEN WAISE WALZE WANGE WANNE WAREN WATTE WEBER WEICH WEIDE WEISE WELLE WELPE WERFT WESTE WETTE WIEGE
+WIESE WILLE WINDE WITWE WOCHE WOLKE WOLLE WUNDE WURST WÜRDE WÜSTE ZANGE ZEBRA ZEILE ZELLE ZEUGE ZIEGE ZWERG
+`;
+const WORDS = [...new Set(RAW.trim().split(/\s+/).filter(w => [...w].length === 5))];
+const WORDSET = new Set(WORDS);
+
+/* Gemischte, aber feste Reihenfolge – damit alle am selben Tag dasselbe Wort haben */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const ORDER = (() => { const r = mulberry32(1712); const a = [...WORDS]; for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]} return a; })();
+
+const START = new Date(2026, 11, 17); // Rätsel Nr. 1
+function dayNumber(){ const now=new Date(); const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()); return Math.round((t-START)/864e5)+1; }
+function dailyWord(n){ return ORDER[((n-1)%ORDER.length+ORDER.length)%ORDER.length]; }
+
+/* ===================== SPEICHER (Browser) ===================== */
+const store = {
+  get(k,f){ try{ const v=localStorage.getItem('wortwerk_'+k); return v?JSON.parse(v):f; }catch(e){ return f; } },
+  set(k,v){ try{ localStorage.setItem('wortwerk_'+k, JSON.stringify(v)); }catch(e){} }
+};
+let stats = store.get('stats', {played:0,wins:0,streak:0,maxStreak:0,dist:[0,0,0,0,0,0],lastWinDay:null});
+
+/* ===================== SPIELZUSTAND ===================== */
+let mode='daily', solution='', guesses=[], results=[], current='', over=false, busy=false, unknownWarned='';
+const board=document.getElementById('board');
+
+function buildBoard(){
+  board.innerHTML='';
+  for(let r=0;r<6;r++){ const row=document.createElement('div'); row.className='row';
+    for(let c=0;c<5;c++){ const t=document.createElement('div'); t.className='tile'; row.appendChild(t); }
+    board.appendChild(row); }
+}
+const KEYS=[['Q','W','E','R','T','Z','U','I','O','P','Ü'],['A','S','D','F','G','H','J','K','L','Ö','Ä'],['ENTER','Y','X','C','V','B','N','M','⌫']];
+function buildKeyboard(){
+  const kb=document.getElementById('keyboard'); kb.innerHTML='';
+  KEYS.forEach(r=>{ const row=document.createElement('div'); row.className='krow';
+    r.forEach(k=>{ const b=document.createElement('button'); b.className='key'; b.dataset.key=k;
+      if(k==='ENTER'){ b.textContent='Enter'; b.classList.add('wide','enter'); }
+      else if(k==='⌫'){ b.textContent='⌫'; b.classList.add('wide'); }
+      else b.textContent=k;
+      b.addEventListener('click',()=>{ handle(k); b.blur(); });
+      row.appendChild(b); });
+    kb.appendChild(row); });
+}
+
+function startGame(m){
+  mode=m; over=false; busy=false; current=''; guesses=[]; results=[]; unknownWarned='';
+  document.getElementById('modeDaily').classList.toggle('active',m==='daily');
+  document.getElementById('modeEndless').classList.toggle('active',m==='endless');
+  buildBoard(); buildKeyboard();
+  if(m==='daily'){
+    const n=dayNumber(); solution=dailyWord(n);
+    document.getElementById('subline').textContent=`Rätsel Nr. ${n} · ${new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}`;
+    const saved=store.get('daily',null);
+    if(saved && saved.day===n){
+      guesses=saved.guesses; results=guesses.map(g=>score(g,solution)); over=saved.over;
+      guesses.forEach((g,i)=>paintRow(i,g,results[i],false));
+      if(over) setTimeout(()=>openStats(true),400);
+    }
+  } else {
+    solution=WORDS[Math.floor(Math.random()*WORDS.length)];
+    document.getElementById('subline').textContent='Übungsrunde · zählt nicht für die Statistik';
+  }
+}
+
+function score(guess,sol){
+  const g=[...guess], s=[...sol], res=Array(5).fill('absent'), left={};
+  s.forEach((ch,i)=>{ if(g[i]===ch) res[i]='correct'; else left[ch]=(left[ch]||0)+1; });
+  g.forEach((ch,i)=>{ if(res[i]!=='correct' && left[ch]>0){ res[i]='present'; left[ch]--; } });
+  return res;
+}
+
+const rank={absent:1,present:2,correct:3};
+function paintKey(ch,state){
+  const k=document.querySelector(`.key[data-key="${ch}"]`); if(!k) return;
+  const cur=['correct','present','absent'].find(c=>k.classList.contains(c));
+  if(!cur || rank[state]>rank[cur]){ k.classList.remove('correct','present','absent'); k.classList.add(state); }
+}
+
+function paintRow(r,word,res,animate){
+  const tiles=board.children[r].children, letters=[...word];
+  letters.forEach((ch,i)=>{
+    const t=tiles[i]; t.textContent=ch;
+    const apply=()=>{ t.classList.remove('filled'); t.classList.add(res[i]); paintKey(ch,res[i]); };
+    if(animate){ setTimeout(()=>{ t.classList.add('flip'); setTimeout(apply,250); },i*280); }
+    else apply();
+  });
+}
+
+function renderCurrent(){
+  const r=guesses.length; if(r>=6) return;
+  const tiles=board.children[r].children, letters=[...current];
+  for(let i=0;i<5;i++){ tiles[i].textContent=letters[i]||''; tiles[i].classList.toggle('filled',!!letters[i]); }
+}
+
+function handle(k){
+  if(over||busy) return;
+  if(k==='ENTER') return submit();
+  if(k==='⌫'||k==='BACKSPACE'){ current=[...current].slice(0,-1).join(''); unknownWarned=''; return renderCurrent(); }
+  if(/^[A-ZÄÖÜ]$/.test(k) && [...current].length<5){ current+=k; renderCurrent(); }
+}
+
+function submit(){
+  const row=board.children[guesses.length];
+  if([...current].length<5){ shake(row); return toast('Zu kurz – es braucht 5 Buchstaben'); }
+  if(!WORDSET.has(current) && unknownWarned!==current){
+    unknownWarned=current; shake(row);
+    return toast('Kenn ich nicht 🤔 Nochmal Enter, um es trotzdem zu probieren');
+  }
+  const word=current, res=score(word,solution);
+  guesses.push(word); results.push(res); current=''; unknownWarned=''; busy=true;
+  paintRow(guesses.length-1,word,res,true);
+  const won=word===solution, lost=!won&&guesses.length===6;
+  if(won||lost) over=true;
+  if(mode==='daily') store.set('daily',{day:dayNumber(),guesses,over});
+  setTimeout(()=>{
+    busy=false;
+    if(won){
+      [...row.children].forEach((t,i)=>setTimeout(()=>t.classList.add('win'),i*90));
+      toast(['Genial!','Wahnsinn!','Stark!','Sehr gut!','Puh, geschafft!','Knapp!'][guesses.length-1]);
+      finish(true);
+    } else if(lost){ toast('Das Wort war: '+solution); finish(false); }
+  },5*280+300);
+}
+
+function finish(won){
+  if(mode==='daily'){
+    const n=dayNumber();
+    stats.played++;
+    if(won){ stats.wins++; stats.dist[guesses.length-1]++; stats.streak=(stats.lastWinDay===n-1)?stats.streak+1:1; stats.lastWinDay=n; stats.maxStreak=Math.max(stats.maxStreak,stats.streak); }
+    else stats.streak=0;
+    store.set('stats',stats);
+  }
+  setTimeout(()=>openStats(true),1500);
+}
+
+/* ===================== UI-HELFER ===================== */
+function shake(row){ row.classList.remove('shake'); void row.offsetWidth; row.classList.add('shake'); }
+function toast(msg){ const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.getElementById('toasts').appendChild(t); setTimeout(()=>t.remove(),2200); }
+
+function openStats(afterGame){
+  const won=over && guesses[guesses.length-1]===solution;
+  const box=document.getElementById('resultBox');
+  box.innerHTML = (afterGame && over) ? `<div class="reveal">${won?'🎉 Gelöst in <b>'+guesses.length+'/6</b>!':'😵 Diesmal nicht.'}<br>Das Wort: <strong>${solution}</strong></div>` : '';
+  const pct=stats.played?Math.round(stats.wins/stats.played*100):0;
+  document.getElementById('statsGrid').innerHTML=
+    [['Gespielt',stats.played],['Gewonnen %',pct],['Serie',stats.streak],['Beste Serie',stats.maxStreak]]
+    .map(([l,v])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
+  const max=Math.max(1,...stats.dist);
+  document.getElementById('dist').innerHTML=stats.dist.map((v,i)=>{
+    const hl=mode==='daily'&&won&&guesses.length===i+1;
+    return `<div class="bar">${i+1}<i class="${hl?'hl':''}" style="width:${Math.max(8,v/max*100)}%">${v}</i></div>`; }).join('');
+  const actions=document.getElementById('actionRow'); actions.innerHTML='';
+  if(over){
+    const share=document.createElement('button'); share.className='btn primary'; share.textContent='Ergebnis teilen';
+    share.onclick=shareResult; actions.appendChild(share);
+  }
+  const again=document.createElement('button'); again.className='btn'; again.textContent=mode==='endless'?'Neues Wort':'Endlos üben';
+  again.onclick=()=>{ closeAll(); startGame('endless'); }; actions.appendChild(again);
+  document.getElementById('statsModal').classList.add('open');
+  tick();
+}
+
+function shareResult(){
+  const emoji={correct:'🟩',present:'🟨',absent:'⬜'};
+  const won=guesses[guesses.length-1]===solution;
+  const head=mode==='daily'?`WORTWERK #${dayNumber()} ${won?guesses.length:'X'}/6`:`WORTWERK Übung ${won?guesses.length:'X'}/6`;
+  const text=head+'\n\n'+results.map(r=>r.map(s=>emoji[s]).join('')).join('\n');
+  const done=()=>toast('In die Zwischenablage kopiert!');
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done).catch(()=>fallbackCopy(text,done)); }
+  else fallbackCopy(text,done);
+}
+function fallbackCopy(text,done){ const ta=document.createElement('textarea'); ta.value=text; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy'); done();}catch(e){toast('Kopieren hat nicht geklappt');} ta.remove(); }
+
+let timer=null;
+function tick(){
+  clearInterval(timer);
+  const el=document.getElementById('countdown');
+  const upd=()=>{ const now=new Date(), next=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+    const s=Math.floor((next-now)/1000), h=String(Math.floor(s/3600)).padStart(2,'0'), m=String(Math.floor(s%3600/60)).padStart(2,'0'), sec=String(s%60).padStart(2,'0');
+    el.textContent=`Nächstes Wort des Tages in ${h}:${m}:${sec}`; };
+  upd(); timer=setInterval(upd,1000);
+}
+function closeAll(){ document.querySelectorAll('.overlay').forEach(o=>o.classList.remove('open')); clearInterval(timer); }
+
+document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeAll));
+document.querySelectorAll('.overlay').forEach(o=>o.addEventListener('click',e=>{ if(e.target===o) closeAll(); }));
+document.getElementById('helpBtn').onclick=()=>document.getElementById('helpModal').classList.add('open');
+document.getElementById('statsBtn').onclick=()=>openStats(true);
+document.getElementById('modeDaily').onclick=()=>startGame('daily');
+document.getElementById('modeEndless').onclick=()=>startGame('endless');
+
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey) return;
+  if(document.querySelector('.overlay.open')){ if(e.key==='Escape') closeAll(); return; }
+  const k=e.key==='Enter'?'ENTER':e.key==='Backspace'?'BACKSPACE':e.key.toUpperCase();
+  if(k==='ENTER'||k==='BACKSPACE'||/^[A-ZÄÖÜ]$/.test(k)){ e.preventDefault(); handle(k); }
+});
+
+startGame('daily');
+if(!store.get('seenHelp',false)){ document.getElementById('helpModal').classList.add('open'); store.set('seenHelp',true); }
+</script>
+</body>
+</html>
