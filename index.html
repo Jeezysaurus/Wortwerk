@@ -332,7 +332,7 @@ function startGame(m){
       guesses=saved.guesses; results=guesses.map(g=>score(g,solution)); over=saved.over;
       resetTimer(saved.time||0); if(over) timerEl.className='timer done';
       guesses.forEach((g,i)=>paintRow(i,g,results[i],false));
-      if(over) setTimeout(()=>openStats(true),400);
+      if(over) setTimeout(()=>toast('Heutiges Rätsel erledigt ✓ – Ergebnis & Bestenliste findest du unter ▤'),500);
     }
   } else {
     solution=WORDS[Math.floor(Math.random()*WORDS.length)];
