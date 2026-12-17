@@ -121,7 +121,7 @@
   .key.absent{background:var(--absent);color:rgba(28,27,58,.55)}
 
   /* Toast */
-  #toasts{position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+  #toasts{position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:120;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
   .toast{background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:10px;font-weight:700;font-size:14px;
     box-shadow:4px 4px 0 var(--pink);animation:tin .2s ease-out;text-align:center;max-width:86vw}
   @keyframes tin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
@@ -444,11 +444,13 @@ function shareResult(){
   const head=(mode==='daily'?`WORTWERK #${dayNumber()} ${won?guesses.length:'X'}/6`:`WORTWERK Übung ${won?guesses.length:'X'}/6`)
     + ` · ⏱ ${fmt(timeNow())}` + (playerName?`\nGespielt von ${playerName}`:'');
   const text=head+'\n\n'+results.map(r=>r.map(s=>emoji[s]).join('')).join('\n');
-  const done=()=>toast('In die Zwischenablage kopiert!');
-  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done).catch(()=>fallbackCopy(text,done)); }
-  else fallbackCopy(text,done);
+  const done=()=>{ toast('Ergebnis kopiert – jetzt einfach einfügen!'); const b=document.querySelector('#actionRow .btn.primary'); if(b){ b.textContent='Kopiert ✓'; setTimeout(()=>b.textContent='Ergebnis teilen',2000); } };
+  const copy=()=>{ if(navigator.clipboard&&window.isSecureContext){ navigator.clipboard.writeText(text).then(done).catch(()=>fallbackCopy(text,done)); } else fallbackCopy(text,done); };
+  const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
+  if(mobile&&navigator.share){ navigator.share({text:text+'\n'+location.href}).catch(e=>{ if(e&&e.name!=='AbortError') copy(); }); }
+  else copy();
 }
-function fallbackCopy(text,done){ const ta=document.createElement('textarea'); ta.value=text; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy'); done();}catch(e){toast('Kopieren hat nicht geklappt');} ta.remove(); }
+function fallbackCopy(text,done){ const ta=document.createElement('textarea'); ta.value=text; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.top='0'; ta.style.opacity='0'; document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0,text.length); let ok=false; try{ ok=document.execCommand('copy'); }catch(e){} ta.remove(); if(ok) done(); else toast('Kopieren hat nicht geklappt'); }
 
 let timer=null;
 function tick(){
