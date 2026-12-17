@@ -65,7 +65,21 @@
     letter-spacing:.06em;text-transform:uppercase;color:var(--ink);cursor:pointer
   }
   .modebar button.active{background:var(--ink);color:var(--paper)}
-  .subline{position:relative;z-index:2;font-size:13px;font-weight:500;opacity:.7;margin:6px 0 2px;min-height:18px}
+  .subline{position:relative;z-index:2;font-size:13px;font-weight:500;opacity:.7;margin:6px 0 2px;min-height:18px;text-align:center}
+  .timer{
+    position:relative;z-index:2;margin-top:4px;display:inline-flex;align-items:center;gap:6px;
+    font:700 18px "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.04em;
+    background:var(--tile);border:2px solid var(--ink);border-radius:999px;padding:3px 14px;box-shadow:3px 3px 0 var(--ink);
+    transform:rotate(1.5deg);transition:background .3s,color .3s
+  }
+  .timer.running{background:var(--present)}
+  .timer.done{background:var(--correct);color:#fff}
+  .name-input{
+    width:100%;font:700 20px "Space Grotesk",sans-serif;color:var(--ink);background:var(--tile);
+    border:2.5px solid var(--ink);border-radius:10px;padding:12px 14px;box-shadow:4px 4px 0 var(--ink);
+    margin:6px 0 18px;outline:none
+  }
+  .name-input:focus{box-shadow:4px 4px 0 var(--pink)}
 
   main{position:relative;z-index:2;flex:1;display:flex;align-items:center;justify-content:center;width:100%;padding:8px 0}
   #board{display:grid;grid-template-rows:repeat(6,1fr);gap:8px;width:min(330px,82vw)}
@@ -126,7 +140,7 @@
   .close{position:absolute;top:12px;right:12px;width:34px;height:34px;font-size:16px}
   .example{display:flex;gap:6px;margin:8px 0 4px}
   .example .tile{width:40px;font-size:20px;border-color:var(--ink);box-shadow:2px 2px 0 var(--ink)}
-  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 16px;text-align:center}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 8px;margin:6px 0 16px;text-align:center}
   .stat b{display:block;font-size:30px;line-height:1.1}
   .stat span{font-size:11px;text-transform:uppercase;letter-spacing:.05em;opacity:.75}
   .dist{display:flex;flex-direction:column;gap:5px;margin-bottom:16px}
@@ -153,6 +167,7 @@
   <button class="icon-btn" id="helpBtn" aria-label="Anleitung">?</button>
   <h1>WORTWERK</h1>
   <div class="icons">
+    <button class="icon-btn" id="nameBtn" aria-label="Name ändern">☺</button>
     <button class="icon-btn" id="statsBtn" aria-label="Statistik">▤</button>
   </div>
 </header>
@@ -162,6 +177,7 @@
   <button id="modeEndless">Endlos üben</button>
 </div>
 <div class="subline" id="subline"></div>
+<div class="timer" id="timer">⏱ 00:00</div>
 
 <main><div id="board"></div></main>
 <div id="keyboard"></div>
@@ -181,6 +197,16 @@
     <p><b>Grau:</b> Buchstabe kommt im Wort nicht vor.</p>
     <p>Umlaute (Ä, Ö, Ü) zählen als eigene Buchstaben. Jeden Tag gibt es ein neues Wort, im Modus <b>Endlos üben</b> so viele du willst.</p>
     <div class="btnrow"><button class="btn primary" data-close>Los geht's!</button></div>
+  </div>
+</div>
+
+<!-- Name -->
+<div class="overlay" id="nameModal">
+  <div class="modal">
+    <h2>Wer spielt?</h2>
+    <p>Wie heißt du? Dein Name erscheint in deiner Statistik und beim Teilen. Er bleibt nur auf deinem Gerät.</p>
+    <input class="name-input" id="nameInput" maxlength="20" placeholder="Dein Name" autocomplete="off">
+    <div class="btnrow"><button class="btn primary" id="nameSave">Speichern</button></div>
   </div>
 </div>
 
@@ -241,7 +267,21 @@ const store = {
   get(k,f){ try{ const v=localStorage.getItem('wortwerk_'+k); return v?JSON.parse(v):f; }catch(e){ return f; } },
   set(k,v){ try{ localStorage.setItem('wortwerk_'+k, JSON.stringify(v)); }catch(e){} }
 };
-let stats = store.get('stats', {played:0,wins:0,streak:0,maxStreak:0,dist:[0,0,0,0,0,0],lastWinDay:null});
+let stats = Object.assign({played:0,wins:0,streak:0,maxStreak:0,dist:[0,0,0,0,0,0],lastWinDay:null,bestTime:null,totalTime:0,timedWins:0}, store.get('stats', {}));
+let playerName = store.get('name','');
+
+/* ===================== STOPPUHR ===================== */
+let elapsed=0, runningSince=null, timerInt=null;
+const timerEl=document.getElementById('timer');
+function fmt(ms){ const s=Math.floor(ms/1000); return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); }
+function timeNow(){ return elapsed + (runningSince ? Date.now()-runningSince : 0); }
+function drawTimer(){ timerEl.textContent='⏱ '+fmt(timeNow()); }
+function startTimer(){ if(runningSince||over) return; runningSince=Date.now(); timerEl.className='timer running'; clearInterval(timerInt); timerInt=setInterval(drawTimer,250); }
+function pauseTimer(){ if(runningSince){ elapsed+=Date.now()-runningSince; runningSince=null; } clearInterval(timerInt); drawTimer(); }
+function stopTimer(){ pauseTimer(); timerEl.className='timer done'; }
+function resetTimer(t){ clearInterval(timerInt); runningSince=null; elapsed=t||0; timerEl.className='timer'; drawTimer(); }
+function saveDaily(){ if(mode==='daily') store.set('daily',{day:dayNumber(),guesses,over,time:timeNow()}); }
+document.addEventListener('visibilitychange',()=>{ if(document.hidden && runningSince){ pauseTimer(); saveDaily(); } else if(!document.hidden && !over && elapsed>0 && (guesses.length||current)) startTimer(); });
 
 /* ===================== SPIELZUSTAND ===================== */
 let mode='daily', solution='', guesses=[], results=[], current='', over=false, busy=false, unknownWarned='';
@@ -267,22 +307,23 @@ function buildKeyboard(){
 }
 
 function startGame(m){
-  mode=m; over=false; busy=false; current=''; guesses=[]; results=[]; unknownWarned='';
+  mode=m; over=false; busy=false; current=''; guesses=[]; results=[]; unknownWarned=''; resetTimer(0);
   document.getElementById('modeDaily').classList.toggle('active',m==='daily');
   document.getElementById('modeEndless').classList.toggle('active',m==='endless');
   buildBoard(); buildKeyboard();
   if(m==='daily'){
     const n=dayNumber(); solution=dailyWord(n);
-    document.getElementById('subline').textContent=`Rätsel Nr. ${n} · ${new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}`;
+    document.getElementById('subline').textContent=(playerName?`Hallo ${playerName}! · `:'')+`Rätsel Nr. ${n} · ${new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}`;
     const saved=store.get('daily',null);
     if(saved && saved.day===n){
       guesses=saved.guesses; results=guesses.map(g=>score(g,solution)); over=saved.over;
+      resetTimer(saved.time||0); if(over) timerEl.className='timer done';
       guesses.forEach((g,i)=>paintRow(i,g,results[i],false));
       if(over) setTimeout(()=>openStats(true),400);
     }
   } else {
     solution=WORDS[Math.floor(Math.random()*WORDS.length)];
-    document.getElementById('subline').textContent='Übungsrunde · zählt nicht für die Statistik';
+    document.getElementById('subline').textContent=(playerName?`Hallo ${playerName}! · `:'')+'Übungsrunde · zählt nicht für die Statistik';
   }
 }
 
@@ -320,7 +361,7 @@ function handle(k){
   if(over||busy) return;
   if(k==='ENTER') return submit();
   if(k==='⌫'||k==='BACKSPACE'){ current=[...current].slice(0,-1).join(''); unknownWarned=''; return renderCurrent(); }
-  if(/^[A-ZÄÖÜ]$/.test(k) && [...current].length<5){ current+=k; renderCurrent(); }
+  if(/^[A-ZÄÖÜ]$/.test(k) && [...current].length<5){ startTimer(); current+=k; renderCurrent(); }
 }
 
 function submit(){
@@ -334,8 +375,8 @@ function submit(){
   guesses.push(word); results.push(res); current=''; unknownWarned=''; busy=true;
   paintRow(guesses.length-1,word,res,true);
   const won=word===solution, lost=!won&&guesses.length===6;
-  if(won||lost) over=true;
-  if(mode==='daily') store.set('daily',{day:dayNumber(),guesses,over});
+  if(won||lost){ over=true; stopTimer(); }
+  saveDaily();
   setTimeout(()=>{
     busy=false;
     if(won){
@@ -350,7 +391,8 @@ function finish(won){
   if(mode==='daily'){
     const n=dayNumber();
     stats.played++;
-    if(won){ stats.wins++; stats.dist[guesses.length-1]++; stats.streak=(stats.lastWinDay===n-1)?stats.streak+1:1; stats.lastWinDay=n; stats.maxStreak=Math.max(stats.maxStreak,stats.streak); }
+    if(won){ stats.wins++; stats.dist[guesses.length-1]++;
+      const t=timeNow(); stats.timedWins++; stats.totalTime+=t; if(stats.bestTime===null||t<stats.bestTime) stats.bestTime=t; stats.streak=(stats.lastWinDay===n-1)?stats.streak+1:1; stats.lastWinDay=n; stats.maxStreak=Math.max(stats.maxStreak,stats.streak); }
     else stats.streak=0;
     store.set('stats',stats);
   }
@@ -358,16 +400,28 @@ function finish(won){
 }
 
 /* ===================== UI-HELFER ===================== */
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function openName(){ const i=document.getElementById('nameInput'); i.value=playerName; document.getElementById('nameModal').classList.add('open'); setTimeout(()=>i.focus(),50); }
+function saveName(){
+  playerName=document.getElementById('nameInput').value.trim().slice(0,20);
+  store.set('name',playerName); document.getElementById('nameModal').classList.remove('open');
+  const sl=document.getElementById('subline'); sl.textContent=sl.textContent.replace(/^Hallo .*?! · /,'');
+  if(playerName) sl.textContent=`Hallo ${playerName}! · `+sl.textContent;
+  if(playerName) toast(`Schön, dass du da bist, ${playerName}!`);
+}
 function shake(row){ row.classList.remove('shake'); void row.offsetWidth; row.classList.add('shake'); }
 function toast(msg){ const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.getElementById('toasts').appendChild(t); setTimeout(()=>t.remove(),2200); }
 
 function openStats(afterGame){
   const won=over && guesses[guesses.length-1]===solution;
   const box=document.getElementById('resultBox');
-  box.innerHTML = (afterGame && over) ? `<div class="reveal">${won?'🎉 Gelöst in <b>'+guesses.length+'/6</b>!':'😵 Diesmal nicht.'}<br>Das Wort: <strong>${solution}</strong></div>` : '';
+  box.innerHTML = (afterGame && over) ? `<div class="reveal">${won?'🎉 '+(playerName?esc(playerName)+', g':'G')+'elöst in <b>'+guesses.length+'/6</b> und <b>'+fmt(timeNow())+'</b>!':'😵 Diesmal nicht.'}<br>Das Wort: <strong>${solution}</strong></div>` : '';
+  document.querySelector('#statsModal h2').textContent = playerName ? 'Statistik von '+playerName : 'Statistik';
   const pct=stats.played?Math.round(stats.wins/stats.played*100):0;
+  const avg=stats.timedWins?fmt(stats.totalTime/stats.timedWins):'–';
   document.getElementById('statsGrid').innerHTML=
-    [['Gespielt',stats.played],['Gewonnen %',pct],['Serie',stats.streak],['Beste Serie',stats.maxStreak]]
+    [['Gespielt',stats.played],['Gewonnen %',pct],['Serie',stats.streak],['Beste Serie',stats.maxStreak],
+     ['Bestzeit',stats.bestTime!==null?fmt(stats.bestTime):'–'],['Ø Zeit',avg]]
     .map(([l,v])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
   const max=Math.max(1,...stats.dist);
   document.getElementById('dist').innerHTML=stats.dist.map((v,i)=>{
@@ -387,7 +441,8 @@ function openStats(afterGame){
 function shareResult(){
   const emoji={correct:'🟩',present:'🟨',absent:'⬜'};
   const won=guesses[guesses.length-1]===solution;
-  const head=mode==='daily'?`WORTWERK #${dayNumber()} ${won?guesses.length:'X'}/6`:`WORTWERK Übung ${won?guesses.length:'X'}/6`;
+  const head=(mode==='daily'?`WORTWERK #${dayNumber()} ${won?guesses.length:'X'}/6`:`WORTWERK Übung ${won?guesses.length:'X'}/6`)
+    + ` · ⏱ ${fmt(timeNow())}` + (playerName?`\nGespielt von ${playerName}`:'');
   const text=head+'\n\n'+results.map(r=>r.map(s=>emoji[s]).join('')).join('\n');
   const done=()=>toast('In die Zwischenablage kopiert!');
   if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done).catch(()=>fallbackCopy(text,done)); }
@@ -406,7 +461,14 @@ function tick(){
 }
 function closeAll(){ document.querySelectorAll('.overlay').forEach(o=>o.classList.remove('open')); clearInterval(timer); }
 
-document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeAll));
+document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>{
+  const fromHelp=document.getElementById('helpModal').classList.contains('open');
+  closeAll();
+  if(fromHelp && !playerName && !store.get('askedName',false)){ store.set('askedName',true); openName(); }
+}));
+document.getElementById('nameBtn').onclick=openName;
+document.getElementById('nameSave').onclick=saveName;
+document.getElementById('nameInput').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); saveName(); } e.stopPropagation(); });
 document.querySelectorAll('.overlay').forEach(o=>o.addEventListener('click',e=>{ if(e.target===o) closeAll(); }));
 document.getElementById('helpBtn').onclick=()=>document.getElementById('helpModal').classList.add('open');
 document.getElementById('statsBtn').onclick=()=>openStats(true);
